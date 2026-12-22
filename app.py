@@ -95,7 +95,7 @@ page = st.sidebar.radio(
     "Navigation",
     [
         "Dashboard",
-        "Demo Guide",
+        "Manual Detection",
         "Batch Detection",
         "Model Information"
     ]
