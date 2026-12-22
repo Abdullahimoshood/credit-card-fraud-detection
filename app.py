@@ -159,69 +159,267 @@ if page == "Dashboard":
     )
 
 
+
 # --------------------------------------------------
-# DEMO GUIDE
+# MANUAL TRANSACTION DETECTION
 # --------------------------------------------------
 
-elif page == "Demo Guide":
+elif page == "Manual Detection":
 
-    st.header("Understanding the Demonstration")
-
-    st.write(
-        "This project demonstrates how machine learning can "
-        "identify potentially fraudulent credit card transactions."
-    )
-
-    st.subheader("Why can't I enter my personal transaction details?")
+    st.header("Manual Transaction Detection")
 
     st.write(
-        "The dataset used to train this model contains anonymised "
-        "and transformed transaction features."
+        "Select a sample transaction from your demonstration "
+        "dataset or enter custom transaction features."
     )
 
-    st.write(
-        "Features such as V1, V2, V3 and other V variables were "
-        "created using Principal Component Analysis (PCA). "
-        "They do not represent ordinary transaction details."
+    detection_mode = st.radio(
+        "Choose Detection Method",
+        [
+            "Analyse Sample Transaction",
+            "Enter Custom Transaction"
+        ],
+        horizontal=True
     )
 
-    st.info(
-        "Entering your bank transfer amount, account number, "
-        "or transaction description would not provide the "
-        "features this particular model requires."
-    )
+    # ----------------------------------------------
+    # SAMPLE TRANSACTION DETECTION
+    # ----------------------------------------------
 
-    st.subheader("How can you demonstrate the system?")
+    if detection_mode == "Analyse Sample Transaction":
 
-    st.markdown("""
-    **Batch Detection** allows you to upload a CSV file containing
-    the 30 required model features.
+        st.subheader("Select a Sample Transaction")
 
-    The application will:
+        st.info(
+            "Upload your anonymised demonstration CSV containing "
+            "the 30 features required by the model."
+        )
 
-    - Validate the uploaded data.
-    - Analyse the transactions.
-    - Generate fraud scores.
-    - Classify transactions.
-    - Display the results.
-    - Allow you to download the results.
-    """)
+        sample_file = st.file_uploader(
+            "Upload Demonstration Dataset",
+            type=["csv"],
+            key="manual_sample_upload"
+        )
 
-    st.subheader("System Limitations")
+        if sample_file is not None:
 
-    st.markdown("""
-    - Not connected to any bank.
-    - Does not access personal financial information.
-    - Does not monitor live transactions.
-    - Uses an existing research dataset.
-    - Predictions depend on the quality and characteristics
-      of the supplied data.
-    """)
+            try:
 
-    st.success(
-        "The purpose of this project is to demonstrate "
-        "machine learning techniques for credit card fraud detection."
-    )
+                sample_data = pd.read_csv(sample_file)
+
+                missing_features = [
+                    feature for feature in FEATURES
+                    if feature not in sample_data.columns
+                ]
+
+                if missing_features:
+
+                    st.error(
+                        "Missing required features: "
+                        + ", ".join(missing_features)
+                    )
+
+                elif sample_data.empty:
+
+                    st.error(
+                        "The uploaded dataset is empty."
+                    )
+
+                else:
+
+                    sample_transactions = sample_data[
+                        FEATURES
+                    ].copy()
+
+                    for column in FEATURES:
+                        sample_transactions[column] = pd.to_numeric(
+                            sample_transactions[column],
+                            errors="raise"
+                        )
+
+                    if not np.isfinite(
+                        sample_transactions.to_numpy(dtype=float)
+                    ).all():
+
+                        st.error(
+                            "The dataset contains missing or "
+                            "non-finite feature values."
+                        )
+
+                    else:
+
+                        st.success(
+                            f"Loaded {len(sample_transactions):,} "
+                            "sample transactions successfully."
+                        )
+
+                        selected_index = st.selectbox(
+                            "Select Transaction",
+                            options=list(range(len(sample_transactions))),
+                            format_func=lambda x: f"Transaction {x + 1}"
+                        )
+
+                        selected_transaction = (
+                            sample_transactions.iloc[[selected_index]]
+                        )
+
+                        st.subheader("Transaction Features")
+
+                        st.dataframe(
+                            selected_transaction,
+                            use_container_width=True
+                        )
+
+                        if st.button(
+                            "Analyse Selected Transaction",
+                            use_container_width=True
+                        ):
+
+                            score = float(
+                                model.predict_proba(
+                                    selected_transaction
+                                )[0][1]
+                            )
+
+                            prediction = int(
+                                score >= threshold
+                            )
+
+                            st.subheader("Detection Result")
+
+                            st.metric(
+                                "Model Fraud Score",
+                                f"{score:.6f}"
+                            )
+
+                            if prediction == 1:
+
+                                st.error(
+                                    "⚠️ Potential Fraudulent Transaction"
+                                )
+
+                            else:
+
+                                st.success(
+                                    "✅ Classified as Legitimate Transaction"
+                                )
+
+                            st.caption(
+                                "This is a machine learning screening "
+                                "result, not confirmation of fraud. "
+                                "The score is not a verified or calibrated "
+                                "probability."
+                            )
+
+            except (ValueError, TypeError) as error:
+
+                st.error(
+                    f"Invalid transaction data: {error}"
+                )
+
+            except Exception as error:
+
+                st.error(
+                    f"Unable to analyse transaction: {error}"
+                )
+
+    # ----------------------------------------------
+    # CUSTOM TRANSACTION DETECTION
+    # ----------------------------------------------
+
+    elif detection_mode == "Enter Custom Transaction":
+
+        st.subheader("Enter Transaction Features")
+
+        st.warning(
+            "The model requires 30 anonymised numerical features. "
+            "V1 to V28 are PCA-transformed variables, not ordinary "
+            "bank transaction details."
+        )
+
+        with st.form("custom_transaction_form"):
+
+            values = {}
+
+            col1, col2 = st.columns(2)
+
+            for index, feature in enumerate(FEATURES):
+
+                if index % 2 == 0:
+
+                    with col1:
+
+                        values[feature] = st.number_input(
+                            feature,
+                            value=0.0,
+                            format="%.8f",
+                            key=f"custom_{feature}"
+                        )
+
+                else:
+
+                    with col2:
+
+                        values[feature] = st.number_input(
+                            feature,
+                            value=0.0,
+                            format="%.8f",
+                            key=f"custom_{feature}"
+                        )
+
+            submitted = st.form_submit_button(
+                "Analyse Custom Transaction",
+                use_container_width=True
+            )
+
+        if submitted:
+
+            try:
+
+                input_data = pd.DataFrame(
+                    [values],
+                    columns=FEATURES
+                )
+
+                score = float(
+                    model.predict_proba(input_data)[0][1]
+                )
+
+                prediction = int(
+                    score >= threshold
+                )
+
+                st.subheader("Detection Result")
+
+                st.metric(
+                    "Model Fraud Score",
+                    f"{score:.6f}"
+                )
+
+                if prediction == 1:
+
+                    st.error(
+                        "⚠️ Potential Fraudulent Transaction"
+                    )
+
+                else:
+
+                    st.success(
+                        "✅ Classified as Legitimate Transaction"
+                    )
+
+                st.caption(
+                    "This is a demonstration prediction. "
+                    "The score is not a verified or calibrated "
+                    "probability of fraud."
+                )
+
+            except Exception as error:
+
+                st.error(
+                    f"Unable to analyse transaction: {error}"
+                )
+
 
 
 # --------------------------------------------------
