@@ -1,5 +1,5 @@
-
-import streamlit as st
+                    
+    import streamlit as st
 import pandas as pd
 import numpy as np
 import joblib
@@ -17,42 +17,75 @@ st.set_page_config(
 )
 
 # --------------------------------------------------
-# LOAD MODEL AND THRESHOLD
+# LOAD MODEL AND CONFIGURATION
 # --------------------------------------------------
 
-MODEL_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "models")
-
-model = joblib.load(
-    os.path.join(MODEL_DIR, "smote_logistic_regression.pkl")
+MODEL_DIR = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)),
+    "models"
 )
 
-with open(
-    os.path.join(MODEL_DIR, "decision_threshold.json"), "r"
-) as file:
-    threshold = json.load(file)["threshold"]
+try:
+    model_path = os.path.join(
+        MODEL_DIR,
+        "smote_logistic_regression.pkl"
+    )
 
-with open(
-    os.path.join(MODEL_DIR, "evaluation_report.json"), "r"
-) as file:
-    report = json.load(file)
+    threshold_path = os.path.join(
+        MODEL_DIR,
+        "decision_threshold.json"
+    )
 
-FEATURES = list(model.feature_names_in_)
+    report_path = os.path.join(
+        MODEL_DIR,
+        "evaluation_report.json"
+    )
+
+    model = joblib.load(model_path)
+
+    with open(threshold_path, "r") as file:
+        threshold = float(json.load(file)["threshold"])
+
+    with open(report_path, "r") as file:
+        report = json.load(file)
+
+    FEATURES = list(model.feature_names_in_)
+
+    if not 0 <= threshold <= 1:
+        raise ValueError("Invalid decision threshold.")
+
+    if not FEATURES:
+        raise ValueError("Model features could not be loaded.")
+
+except Exception as error:
+    st.error(
+        f"Unable to load the model or configuration files: {error}"
+    )
+    st.stop()
+
 
 # --------------------------------------------------
-# CUSTOM PAGE DESIGN
+# APPLICATION HEADER
 # --------------------------------------------------
 
 st.title("💳 Credit Card Fraud Detection System")
 
 st.write(
-    "An AI-powered application for identifying potentially "
-    "fraudulent credit card transactions."
+    "An AI-powered research and demonstration application "
+    "for identifying potentially fraudulent credit card transactions."
 )
 
 st.info(
-    "This application uses your trained SMOTE Logistic "
-    "Regression model."
+    "This application uses a trained SMOTE Logistic Regression "
+    "model to demonstrate machine learning-based fraud detection."
 )
+
+st.warning(
+    "DEMO NOTICE: This is a research and demonstration system. "
+    "It is not connected to any bank or personal bank account. "
+    "It does not monitor real-time financial transactions."
+)
+
 
 # --------------------------------------------------
 # SIDEBAR NAVIGATION
@@ -62,11 +95,12 @@ page = st.sidebar.radio(
     "Navigation",
     [
         "Dashboard",
-        "Manual Detection",
+        "Demo Guide",
         "Batch Detection",
         "Model Information"
     ]
 )
+
 
 # --------------------------------------------------
 # DASHBOARD
@@ -93,94 +127,105 @@ if page == "Dashboard":
         f"{report['f1_score'] * 100:.2f}%"
     )
 
+    st.divider()
+
     st.subheader("Model Overview")
 
-    st.write("Model: SMOTE Logistic Regression")
+    st.write("**Algorithm:** SMOTE Logistic Regression")
 
-    st.write(f"Decision Threshold: {threshold:.10f}")
+    st.write(f"**Input Features:** {len(FEATURES)}")
+
+    st.write(f"**Decision Threshold:** {threshold:.10f}")
 
     st.write(
-        "The model analyses 30 transaction features "
-        "to classify transactions."
+        "The model analyses 30 anonymised transaction features "
+        "to classify transactions as legitimate or potentially fraudulent."
     )
 
+    st.subheader("How the System Works")
+
+    st.markdown("""
+    1. Transaction data is supplied through a CSV file.
+    2. The system validates the required input features.
+    3. The trained machine learning model analyses the transactions.
+    4. A fraud score is generated for each transaction.
+    5. The decision threshold determines the predicted class.
+    6. Results are displayed and can be downloaded.
+    """)
+
     st.warning(
-        "Predictions are screening results, not confirmation "
+        "A fraud prediction is a screening result, not proof "
         "that a transaction is fraudulent."
     )
 
+
 # --------------------------------------------------
-# MANUAL TRANSACTION DETECTION
+# DEMO GUIDE
 # --------------------------------------------------
 
-elif page == "Manual Detection":
+elif page == "Demo Guide":
 
-    st.header("Manual Transaction Detection")
+    st.header("Understanding the Demonstration")
 
     st.write(
-        "Enter the 30 transaction features below."
+        "This project demonstrates how machine learning can "
+        "identify potentially fraudulent credit card transactions."
     )
 
-    with st.form("manual_transaction_form"):
+    st.subheader("Why can't I enter my personal transaction details?")
 
-        values = {}
+    st.write(
+        "The dataset used to train this model contains anonymised "
+        "and transformed transaction features."
+    )
 
-        col1, col2 = st.columns(2)
+    st.write(
+        "Features such as V1, V2, V3 and other V variables were "
+        "created using Principal Component Analysis (PCA). "
+        "They do not represent ordinary transaction details."
+    )
 
-        for index, feature in enumerate(FEATURES):
+    st.info(
+        "Entering your bank transfer amount, account number, "
+        "or transaction description would not provide the "
+        "features this particular model requires."
+    )
 
-            if index % 2 == 0:
-                with col1:
-                    values[feature] = st.number_input(
-                        feature,
-                        value=0.0,
-                        format="%.8f"
-                    )
-            else:
-                with col2:
-                    values[feature] = st.number_input(
-                        feature,
-                        value=0.0,
-                        format="%.8f"
-                    )
+    st.subheader("How can you demonstrate the system?")
 
-        submitted = st.form_submit_button(
-            "Analyse Transaction",
-            use_container_width=True
-        )
+    st.markdown("""
+    **Batch Detection** allows you to upload a CSV file containing
+    the 30 required model features.
 
-    if submitted:
+    The application will:
 
-        input_data = pd.DataFrame(
-            [values],
-            columns=FEATURES
-        )
+    - Validate the uploaded data.
+    - Analyse the transactions.
+    - Generate fraud scores.
+    - Classify transactions.
+    - Display the results.
+    - Allow you to download the results.
+    """)
 
-        score = float(
-            model.predict_proba(input_data)[0][1]
-        )
+    st.subheader("System Limitations")
 
-        prediction = int(score >= threshold)
+    st.markdown("""
+    - Not connected to any bank.
+    - Does not access personal financial information.
+    - Does not monitor live transactions.
+    - Uses an existing research dataset.
+    - Predictions depend on the quality and characteristics
+      of the supplied data.
+    """)
 
-        st.subheader("Detection Result")
+    st.success(
+        "The purpose of this project is to demonstrate "
+        "machine learning techniques for credit card fraud detection."
+    )
 
-        st.metric(
-            "Model Fraud Score",
-            f"{score:.6f}"
-        )
-
-        if prediction == 1:
-            st.error("⚠️ Potential Fraudulent Transaction")
-        else:
-            st.success("✅ Classified as Legitimate Transaction")
-
-        st.caption(
-            "The displayed score is a model score, not a "
-            "verified or calibrated probability of fraud."
-        )
 
 # --------------------------------------------------
-# CSV BATCH DETECTION
+# BATCH TRANSACTION DETECTION
 # --------------------------------------------------
 
 elif page == "Batch Detection":
@@ -188,7 +233,14 @@ elif page == "Batch Detection":
     st.header("Batch Transaction Detection")
 
     st.write(
-        "Upload a CSV file containing the exact 30 model features."
+        "Upload a CSV file containing the exact 30 features "
+        "expected by the trained model."
+    )
+
+    st.info(
+        "Use the anonymised transaction dataset or a properly "
+        "prepared demonstration CSV. Ordinary bank statements "
+        "are not directly compatible with this model."
     )
 
     uploaded_file = st.file_uploader(
@@ -216,7 +268,9 @@ elif page == "Batch Detection":
 
             elif data.empty:
 
-                st.error("The uploaded CSV contains no transactions.")
+                st.error(
+                    "The uploaded CSV contains no transactions."
+                )
 
             else:
 
@@ -231,9 +285,10 @@ elif page == "Batch Detection":
                 if not np.isfinite(
                     transactions.to_numpy(dtype=float)
                 ).all():
+
                     st.error(
                         "The CSV contains missing or non-finite "
-                        "feature values."
+                        "feature values. Please clean the data."
                     )
 
                 else:
@@ -257,24 +312,43 @@ elif page == "Batch Detection":
                     )
 
                     st.success(
-                        f"Successfully analysed {len(results):,} transactions."
+                        f"Successfully analysed "
+                        f"{len(results):,} transactions."
                     )
 
                     total = len(results)
+
                     fraud_count = int(predictions.sum())
-                    legitimate_count = total - fraud_count
+
+                    legitimate_count = (
+                        total - fraud_count
+                    )
+
+                    st.subheader("Detection Summary")
 
                     col1, col2, col3 = st.columns(3)
 
-                    col1.metric("Total Transactions", f"{total:,}")
-                    col2.metric("Potential Fraud", f"{fraud_count:,}")
-                    col3.metric("Legitimate", f"{legitimate_count:,}")
+                    col1.metric(
+                        "Total Transactions",
+                        f"{total:,}"
+                    )
+
+                    col2.metric(
+                        "Potential Fraud",
+                        f"{fraud_count:,}"
+                    )
+
+                    col3.metric(
+                        "Legitimate",
+                        f"{legitimate_count:,}"
+                    )
 
                     st.subheader("Prediction Results")
 
                     st.dataframe(
                         results,
-                        use_container_width=True
+                        use_container_width=True,
+                        hide_index=True
                     )
 
                     csv_output = results.to_csv(
@@ -282,15 +356,29 @@ elif page == "Batch Detection":
                     ).encode("utf-8")
 
                     st.download_button(
-                        "Download Prediction Results",
+                        label="Download Prediction Results",
                         data=csv_output,
                         file_name="fraud_detection_results.csv",
                         mime="text/csv"
                     )
 
+                    st.caption(
+                        "Fraud scores are model outputs, not "
+                        "verified or calibrated probabilities."
+                    )
+
+        except (ValueError, TypeError) as error:
+
+            st.error(
+                f"Invalid transaction data: {error}"
+            )
+
         except Exception as error:
 
-            st.error(f"Unable to analyse CSV: {error}")
+            st.error(
+                f"Unable to analyse CSV: {error}"
+            )
+
 
 # --------------------------------------------------
 # MODEL INFORMATION
@@ -300,13 +388,19 @@ elif page == "Model Information":
 
     st.header("Model Information")
 
-    st.write("Algorithm: Logistic Regression")
+    st.write("**Algorithm:** Logistic Regression")
 
-    st.write("Training approach: SMOTE")
+    st.write("**Training Approach:** SMOTE")
 
-    st.write(f"Number of input features: {len(FEATURES)}")
+    st.write(
+        f"**Number of Input Features:** {len(FEATURES)}"
+    )
 
-    st.write(f"Decision threshold: {threshold:.10f}")
+    st.write(
+        f"**Decision Threshold:** {threshold:.10f}"
+    )
+
+    st.divider()
 
     st.subheader("Evaluation Results")
 
@@ -338,11 +432,19 @@ elif page == "Model Information":
     st.dataframe(
         pd.DataFrame(
             report["confusion_matrix"],
-            index=["Actual Legitimate", "Actual Fraud"],
-            columns=["Predicted Legitimate", "Predicted Fraud"]
-        )
+            index=[
+                "Actual Legitimate",
+                "Actual Fraud"
+            ],
+            columns=[
+                "Predicted Legitimate",
+                "Predicted Fraud"
+            ]
+        ),
+        use_container_width=True
     )
 
     st.caption(
-        "These metrics were obtained from the held-out test set."
+        "Evaluation metrics were obtained from the held-out test set. "
+        "They do not guarantee the same performance on new data."
     )
